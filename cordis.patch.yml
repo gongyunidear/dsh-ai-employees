@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-ai-employees
+      name: 'dsh-ai-employees'
+      config: {}

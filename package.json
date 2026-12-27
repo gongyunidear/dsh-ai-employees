@@ -1,0 +1,55 @@
+{
+  "name": "dsh-ai-employees",
+  "version": "0.1.0",
+  "description": "AI 数字员工：面向制造业的 DSH 插件。员工大厅、作业指导书、系统账号、技能录制（单据栏目填写规则）、模板企业培训与自主巡检。",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "ai-employee",
+    "manufacturing",
+    "erp",
+    "rpa"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "lib/*.js",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "src",
+    "scripts",
+    "tests"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "check": "node --check index.js && node --check client.js && node --check lib/engine.js"
+  }
+}
