@@ -1836,8 +1836,8 @@ window.__ModuleLoader__.load({
           : h(AieEmpty, null, '还没有记录'));
     }
     
-    exports.apply = apply;
-    exports.inject = inject;
+    exports.apply = aieApply;
+    exports.inject = aieInject;
     return module.exports;
   },
 });
