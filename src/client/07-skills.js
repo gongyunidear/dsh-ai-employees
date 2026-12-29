@@ -31,36 +31,65 @@ function AieFieldRows({ fields, onChange }) {
 }
 
 // ---------- 步骤编辑器 ----------
-function AieStepRows({ steps, onChange }) {
+// executorKind 决定可选的动作类型（Web 浏览器 / 桌面客户端 / 接口 / 中间表）。
+function AieStepRows({ steps, onChange, executorKind }) {
+  const kind = executorKind || 'web-browser';
+  const kinds = AIE_ACTION_KINDS[kind] || AIE_ACTION_KINDS['web-browser'];
   const set = (i, k, v) => { const a = steps.map((s) => Object.assign({}, s)); a[i] = Object.assign({}, a[i], { [k]: v }); onChange(a); };
-  const add = () => onChange(steps.concat([{ title: '', detail: '' }]));
+  const add = () => onChange(steps.concat([{ title: '', kind: '', target: '', value: '', detail: '' }]));
   const del = (i) => { const a = steps.slice(); a.splice(i, 1); onChange(a); };
+  const targetHint = kind === 'desktop-uia' ? '定位目标，如：主窗口 › 客户档案 › 编码输入框'
+    : kind === 'api-http' ? '接口路径，如：POST /api/ar/receipt'
+    : kind === 'middle-table' ? '表名或文件，如：u8_ar_receipt 或 收款单导入.xlsx'
+    : '页面元素，如：#btn-save 或 文本=保存';
   return h('div', { className: 'aie-col', style: { gap: 8 } },
     steps.map((s, i) => h('div', { key: i, className: 'aie-card-flat' },
       h('div', { className: 'aie-row', style: { marginBottom: 6 } },
         h('span', { className: 'aie-step-num' }, String(i + 1)),
         h(AieInput, { value: s.title, onChange: (v) => set(i, 'title', v), placeholder: '步骤标题，如：打开「应收管理 → 收款单」新增' }),
         h('button', { type: 'button', className: 'aie-icon-btn', title: '删除步骤', onClick: () => del(i) }, h(AieIcon, { name: 'trash', size: 14 }))),
+      h('div', { className: 'aie-row', style: { marginBottom: 6, gap: 8 } },
+        h('div', { style: { width: 130, flex: 'none' } }, h(AieSelect, { value: s.kind || '', onChange: (v) => set(i, 'kind', v), options: [{ value: '', label: '动作：默认' }].concat(kinds.map((k) => ({ value: k, label: k }))) })),
+        h('div', { className: 'aie-grow' }, h(AieInput, { value: s.target || '', onChange: (v) => set(i, 'target', v), placeholder: '目标：' + targetHint }))),
+      (kind === 'desktop-uia' || kind === 'web-browser' || kind === 'api-http' || kind === 'middle-table') && ['type', 'select', 'menu', 'keyPress', 'request'].includes(s.kind)
+        ? h('div', { style: { marginBottom: 6 } }, h(AieInput, { value: s.value || '', onChange: (v) => set(i, 'value', v), placeholder: '输入值 / 按键 / 请求体（可用变量，如 {{fields.amount}}）' }))
+        : null,
       h(AieTextarea, { value: s.detail || '', onChange: (v) => set(i, 'detail', v), rows: 2, placeholder: '这一步的要点（可选）' }))),
     h(AieBtn, { size: 'sm', icon: 'plus', onClick: add }, '加一个步骤'));
 }
 
+// 把系统名解析成系统账号对象，用来取执行器类型（Web / 桌面 / 接口 / 中间表）。
+function aieSystemForSkill(emp, skill) {
+  const list = (emp && emp.systems) || [];
+  return list.find((s) => s.name === skill.system) || list[0] || null;
+}
+
 // ---------- 技能列表 ----------
 function AieSkillsTab({ emp, selectedSkillId, setSelectedSkillId }) {
-  const { call, notify, setTab } = useAie();
+  const { call, notify, setTab, meta } = useAie();
+  const canWrite = aieCan(meta, 'write');
   const [recordOpen, setRecordOpen] = useState(false);
   const [exampleSkillId, setExampleSkillId] = useState(null);
   const [tuneSkillId, setTuneSkillId] = useState(null);
   const [expanded, setExpanded] = useState({});
   const skills = emp.skills || [];
   const trainedIds = (emp.training && emp.training.completedSkillIds) || [];
+  const previewSkill = async (skill) => {
+    const sys = aieSystemForSkill(emp, skill);
+    if (!sys) { notify('先在「系统账号」里添加一个系统，再做预演', 'error'); return; }
+    const r = await call('previewSkill', { employeeId: emp.id, skillId: skill.id, systemId: sys.id });
+    if (r && r.ok) {
+      const warns = (r.warnings || []).length ? '；提示：' + r.warnings.join('；') : '';
+      notify('沙盘预演通过：' + r.results.length + ' 个动作，执行器 ' + r.executor + '（不执行真实操作）' + warns);
+    } else notify((r && r.error) || '预演未通过', 'error');
+  };
 
   const toggle = (id) => setExpanded((m) => Object.assign({}, m, { [id]: !m[id] }));
 
-  return h('div', { className: 'aie-col', style: { gap: 14 } },
+  return h('div', { className: 'aie-col', 'data-aie-anchor': 'tab/skills', 'data-aie-label': '技能库', 'data-aie-desc': '录制、查看与编辑员工技能（触发条件、操作步骤、单据栏目规则）', style: { gap: 14 } },
     h('div', { className: 'aie-between' },
       h('div', { className: 'aie-muted aie-small' }, '技能 = 一个场景的作业能力：触发条件、操作步骤、单据栏目及每栏的填写规则、培训演练样例。共 ' + skills.length + ' 个。'),
-      h(AieBtn, { kind: 'primary', icon: 'plus', onClick: () => setRecordOpen(true) }, '录制新技能')),
+      canWrite ? h(AieBtn, { kind: 'primary', icon: 'plus', onClick: () => setRecordOpen(true) }, '录制新技能') : h(AieBadge, null, '只读')),
 
     skills.length === 0 ? h(AieEmpty, null, '还没有技能。点「录制新技能」，把一张单据的栏目和填写规则录进来。') : null,
 
@@ -89,6 +118,7 @@ function AieSkillsTab({ emp, selectedSkillId, setSelectedSkillId }) {
             h('div', { className: 'aie-section-title' }, '操作步骤'),
             h('ol', { style: { margin: 0, paddingLeft: 20, fontSize: 12.5 } }, skill.steps.map((s, i) => h('li', { key: s.id || i, style: { marginBottom: 5 } },
               h('span', { className: 'aie-strong' }, s.title),
+              s.kind ? h('span', { className: 'aie-dim aie-small', style: { marginLeft: 6 } }, '[' + s.kind + ']') : null,
               s.detail ? h('div', { className: 'aie-muted aie-small' }, s.detail) : null)))) : null,
 
           h('div', null,
@@ -103,15 +133,16 @@ function AieSkillsTab({ emp, selectedSkillId, setSelectedSkillId }) {
 
           h('div', { className: 'aie-note' }, h(AieIcon, { name: 'info', size: 14 }),
             h('div', { className: 'aie-grow' }, '演练样例：' + (exampleCount ? '已有 ' + exampleCount + ' 条输入，' + Object.keys((skill.training && skill.training.expected) || {}).length + ' 个栏目有示例答案' : '还没有补充演练样例（没样例就没法培训）') + (skill.needsRetrain ? '。单据规则微调过，建议重新演练。' : '')),
-            h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setExampleSkillId(skill.id) }, exampleCount ? '编辑演练样例' : '补充演练样例'))) : null,
+            canWrite ? h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setExampleSkillId(skill.id) }, exampleCount ? '编辑演练样例' : '补充演练样例') : null)) : null,
 
         h('div', { className: 'aie-wrap-row' },
           h(AieBtn, { size: 'sm', kind: trained ? 'default' : 'primary', icon: 'target', onClick: () => { setSelectedSkillId(skill.id); setTab('training'); } }, trained ? '再练一次' : '去培训演练'),
-          h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setTuneSkillId(skill.id) }, '微调'),
-          skill.status === 'published'
+          canWrite ? h(AieBtn, { size: 'sm', icon: 'play', onClick: () => previewSkill(skill), title: '只校验动作结构，不真正操作系统' }, '沙盘预演') : null,
+          canWrite ? h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setTuneSkillId(skill.id) }, '微调') : null,
+          canWrite ? (skill.status === 'published'
             ? h(AieBtn, { size: 'sm', icon: 'refresh', onClick: async () => { const r = await call('setSkillStatus', { employeeId: emp.id, skillId: skill.id, status: 'trained' }); if (r && r.ok) notify('已撤回发布'); } }, '撤回发布')
-            : h(AieBtn, { size: 'sm', icon: 'check', disabled: !trained || !!skill.needsRetrain, title: !trained ? '先通过演练才能发布' : (skill.needsRetrain ? '填写规则有改动，先到培训演练重新通过才能发布' : ''), onClick: async () => { const r = await call('publishSkill', { employeeId: emp.id, skillId: skill.id }); if (r && r.ok) notify('技能《' + skill.name + '》已发布'); } }, skill.needsRetrain ? '先复训再发布' : '发布'),
-          h(AieConfirmBtn, { size: 'sm', icon: 'trash', label: '删除', confirmLabel: '确认删除？', kind: 'ghost', onConfirm: async () => { const r = await call('deleteSkill', { employeeId: emp.id, skillId: skill.id }); if (r && r.ok) notify('已删除技能《' + skill.name + '》'); } }),
+            : h(AieBtn, { size: 'sm', icon: 'check', disabled: !trained || !!skill.needsRetrain, title: !trained ? '先通过演练才能发布' : (skill.needsRetrain ? '填写规则有改动，先到培训演练重新通过才能发布' : ''), onClick: async () => { const r = await call('publishSkill', { employeeId: emp.id, skillId: skill.id }); if (r && r.ok) notify('技能《' + skill.name + '》已发布'); } }, skill.needsRetrain ? '先复训再发布' : '发布')) : null,
+          canWrite ? h(AieConfirmBtn, { size: 'sm', icon: 'trash', label: '删除', confirmLabel: '确认删除？', kind: 'ghost', onConfirm: async () => { const r = await call('deleteSkill', { employeeId: emp.id, skillId: skill.id }); if (r && r.ok) notify('已删除技能《' + skill.name + '》'); } }) : null,
           h('span', { className: 'aie-dim aie-small', style: { marginLeft: 'auto' } }, skill.status === 'published' ? '已发布：上岗说明书会把它当作已上岗技能' : '演练通过后才可发布')));
     }),
 
@@ -128,10 +159,12 @@ function AieRecordModal({ emp, onClose, onRecorded }) {
   const [form, setForm] = useState({
     name: '', scenario: '', trigger: '', system: (emp.systems[0] && emp.systems[0].name) || '', description: '', documentName: '',
     fields: [{ id: 'f-' + aieUid('x'), label: '', rule: '', example: '', required: true }],
-    steps: [{ title: '', detail: '' }],
+    steps: [{ title: '', kind: '', target: '', value: '', detail: '' }],
   });
   const set = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
   const systemOptions = (emp.systems || []).map((s) => ({ value: s.name, label: s.name })).concat([{ value: '', label: '不指定系统' }]);
+  const pickedSystem = (emp.systems || []).find((s) => s.name === form.system) || null;
+  const executorKind = pickedSystem ? (pickedSystem.executorKind || 'web-browser') : 'web-browser';
 
   const submit = async () => {
     setError(null);
@@ -176,7 +209,7 @@ function AieRecordModal({ emp, onClose, onRecorded }) {
       h(AieFieldRows, { fields: form.fields, onChange: (v) => set('fields', v) })),
     h('div', null,
       h('div', { className: 'aie-section-title' }, '操作步骤'),
-      h(AieStepRows, { steps: form.steps, onChange: (v) => set('steps', v) })));
+      h(AieStepRows, { steps: form.steps, onChange: (v) => set('steps', v), executorKind })));
 }
 
 // ---------- 演练样例：一条输入 + 每个栏目的示例答案 ----------
@@ -258,6 +291,8 @@ function AieTuneModal({ emp, skill, onClose }) {
     steps: (skill.steps || []).map((s) => Object.assign({}, s)),
   }));
   const set = (k, v) => setForm((f) => Object.assign({}, f, { [k]: v }));
+  const pickedSystem = (emp.systems || []).find((s) => s.name === form.system) || null;
+  const executorKind = pickedSystem ? (pickedSystem.executorKind || 'web-browser') : 'web-browser';
 
   const submit = async () => {
     setError(null);
@@ -303,5 +338,5 @@ function AieTuneModal({ emp, skill, onClose }) {
       h(AieFieldRows, { fields: form.fields, onChange: (v) => set('fields', v) })),
     h('div', null,
       h('div', { className: 'aie-section-title' }, '操作步骤'),
-      h(AieStepRows, { steps: form.steps, onChange: (v) => set('steps', v) })));
+      h(AieStepRows, { steps: form.steps, onChange: (v) => set('steps', v), executorKind })));
 }

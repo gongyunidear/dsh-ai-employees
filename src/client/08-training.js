@@ -3,7 +3,8 @@
 // ============================================================
 
 function AieTrainingTab({ emp, selectedSkillId, setSelectedSkillId }) {
-  const { call, notify, setTab } = useAie();
+  const { call, notify, setTab, meta } = useAie();
+  const canWrite = aieCan(meta, 'write');
   const skills = emp.skills || [];
   const skill = skills.find((s) => s.id === selectedSkillId) || skills[0] || null;
   const [answers, setAnswers] = useState({});
@@ -51,7 +52,7 @@ function AieTrainingTab({ emp, selectedSkillId, setSelectedSkillId }) {
     }
   };
 
-  return h('div', { className: 'aie-col', style: { gap: 14 } },
+  return h('div', { className: 'aie-col', 'data-aie-anchor': 'tab/training', 'data-aie-label': '培训演练', 'data-aie-desc': '用样例单据演练技能，批改并记录通过情况', style: { gap: 14 } },
     h('div', { className: 'aie-between' },
       h('div', { className: 'aie-row', style: { gap: 8, flexWrap: 'wrap' } },
         h('span', { className: 'aie-muted aie-small' }, '选择要演练的技能：'),
@@ -68,7 +69,7 @@ function AieTrainingTab({ emp, selectedSkillId, setSelectedSkillId }) {
       ? h('div', { className: 'aie-col', style: { gap: 10 } },
           h('div', { className: 'aie-note aie-note-warn' }, h(AieIcon, { name: 'alert', size: 15 }),
             h('div', null, '这个技能还没有演练样例（原始输入 + 每栏示例答案）。先补充一条样例，才能开始培训。')),
-          h('div', null, h(AieBtn, { kind: 'primary', icon: 'edit', onClick: () => setExampleOpen(true) }, '补充演练样例')))
+          canWrite ? h('div', null, h(AieBtn, { kind: 'primary', icon: 'edit', onClick: () => setExampleOpen(true) }, '补充演练样例')) : h(AieBadge, null, '只读'))
       : h('div', null,
           // 样例输入
           h('div', { className: 'aie-card', style: { marginBottom: 14 } },
@@ -76,7 +77,7 @@ function AieTrainingTab({ emp, selectedSkillId, setSelectedSkillId }) {
               h('div', { className: 'aie-section-title', style: { margin: 0 } }, h('span', { className: 'aie-row', style: { gap: 6 } }, h(AieIcon, { name: 'file', size: 14 }), training.title || ('演练：' + skill.name))),
               h('div', { className: 'aie-row', style: { gap: 6 } },
                 h(AieBadge, null, training.sourceLabel || '示例输入'),
-                h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setExampleOpen(true) }, '编辑样例'))),
+                canWrite ? h(AieBtn, { size: 'sm', icon: 'edit', onClick: () => setExampleOpen(true) }, '编辑样例') : null)),
             h('div', { className: 'aie-table-wrap' }, h('table', { className: 'aie-table' },
               h('thead', null, h('tr', null, h('th', { style: { width: 150 } }, '字段'), h('th', null, '内容'))),
               h('tbody', null, (training.source || []).map((r, i) => h('tr', { key: i }, h('td', { className: 'aie-strong' }, r.label), h('td', { style: { whiteSpace: 'pre-wrap' } }, r.value)))))),
@@ -112,7 +113,7 @@ function AieTrainingTab({ emp, selectedSkillId, setSelectedSkillId }) {
             h('div', { className: 'aie-between' },
               h('div', { className: 'aie-muted aie-small' }, grade ? ('最近一次批改：' + grade.correct + '/' + grade.total + ' 个栏目正确' + (grade.passed ? '，已通过' : '，还未通过')) : '填完所有栏目后点「提交批改」'),
               h('div', { className: 'aie-row', style: { gap: 8 } },
-                h(AieBtn, { kind: 'primary', icon: 'check', disabled: busy, onClick: submit }, busy ? '批改中…' : '提交批改'))),
+                canWrite ? h(AieBtn, { kind: 'primary', icon: 'check', disabled: busy, onClick: submit }, busy ? '批改中…' : '提交批改') : null)),
 
             grade ? h('div', { className: 'aie-row', style: { gap: 16, marginTop: 12, alignItems: 'flex-start' } },
               h('div', { style: { textAlign: 'center', flex: 'none', padding: '4px 8px' } },

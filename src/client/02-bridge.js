@@ -4,11 +4,26 @@
 
 const AIE_API_BASE = '/ai-employees-api';
 
+let aieAuthListener = null;
+function aieOnUnauthorized(fn) { aieAuthListener = fn; }
+
 async function aieFetchJson(url, init) {
-  const r = await fetch(url, Object.assign({ credentials: 'same-origin' }, init || {}));
-  if (!r.ok) throw new Error('请求失败（HTTP ' + r.status + '）');
+  const opts = Object.assign({ credentials: 'same-origin' }, init || {});
+  const token = aieGetToken();
+  const headers = Object.assign({}, opts.headers || {});
+  if (token) headers.Authorization = 'Bearer ' + token;
+  opts.headers = headers;
+  const r = await fetch(url, opts);
   let data = null;
-  try { data = await r.json(); } catch (e) { throw new Error('服务返回的不是合法 JSON'); }
+  try { data = await r.json(); } catch (e) {
+    if (!r.ok) throw new Error('请求失败（HTTP ' + r.status + '）');
+    throw new Error('服务返回的不是合法 JSON');
+  }
+  if (r.status === 401 && data && data.code === 'unauthorized') {
+    aieSetToken('');
+    if (aieAuthListener) { try { aieAuthListener(); } catch (e) {} }
+  }
+  if (!r.ok && data && data.ok !== false) throw new Error('请求失败（HTTP ' + r.status + '）');
   return data;
 }
 
@@ -80,6 +95,40 @@ function aieCreateBridge() {
         cwd = (row && row.cwd) || null;
       } catch (e) {}
       return { sessionId: id || undefined, cwd: cwd || undefined };
+    },
+    // 把一段文字放进某个会话的输入框（不发送）。默认追加在已有草稿后面，避免冲掉用户正在写的内容。
+    async draft(session, text, options) {
+      const current = services;
+      if (current === null) throw new Error('会话服务还没有就绪');
+      const opts = options || {};
+      let info = null;
+      await current.sessions.using(session, { source: 'aiEmployees' }, async (ref) => {
+        const input = current.conversation.input.for(ref.binding.ctx);
+        const state = input.state;
+        const snap = state.getSnapshot();
+        if (snap.phase !== 'plain') throw new Error('会话输入框正在发送别的消息，请稍后再试');
+        const existing = String(snap.draft || '');
+        const next = (opts.append !== false && existing.trim() !== '')
+          ? existing.replace(/\s+$/u, '') + '\n\n' + text
+          : text;
+        input.setDraft(next);
+        try { if (input.actions && typeof input.actions.persistDraft === 'function') input.actions.persistDraft(); } catch (e) {}
+        info = { text: next, appended: next !== text };
+      });
+      return info;
+    },
+    // 会话界面挂载后把草稿写回宿主存储（离开再回来时草稿还在）
+    async persistDraft(session) {
+      const current = services;
+      if (current === null) return false;
+      let ok = false;
+      try {
+        await current.sessions.using(session, { source: 'aiEmployees' }, async (ref) => {
+          const input = current.conversation.input.for(ref.binding.ctx);
+          try { if (input.actions && typeof input.actions.persistDraft === 'function') { input.actions.persistDraft(); ok = true; } } catch (e) {}
+        });
+      } catch (e) {}
+      return ok;
     },
     async deliver(session, text) {
       const current = services;
@@ -165,4 +214,49 @@ function aieApply(ctx) {
     key: AIE_PANEL_ID,
     locale: 'dsh-ai-employees',
   }, AieApp));
+
+  // ---------- 界面定位（⌘⇧D / Ctrl+Shift+D）----------
+  // 记下鼠标在页面上的位置：快捷键触发时就用它去取鼠标下的元素。
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointermove', (e) => { aieLocatorPointer = { x: e.clientX, y: e.clientY }; }, true);
+  }
+  // 浮层：高亮框 + 定位面板（挂在整个 shell 之上，主面板之外也能显示）
+  try {
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'ai-employees-locator',
+    }, AieLocatorOverlay));
+  } catch (e) {}
+  // 快捷键注册到 DSH 的快捷键目录：设置里可改键位，也会检查冲突
+  try {
+    ctx.inject(['shortcuts'], (sub) => {
+      try {
+        const shortcuts = sub.get('shortcuts');
+        if (!shortcuts || typeof shortcuts.register !== 'function') return;
+        sub.effect(() => shortcuts.register({
+          id: 'ai-employees.locate',
+          label: () => '界面定位：把鼠标所指的位置告诉 AI',
+          aliases: ['界面定位', 'locate', 'point at UI', 'ai employees locator'],
+          defaults: {
+            'desktop:macos': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+            'desktop:windows': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+            'desktop:linux': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+            'web:macos': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+            'web:windows': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+            'web:linux': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+          },
+          regions: ['page', 'editable', 'terminal'],
+          modals: ['other'],
+          resolve: () => {
+            try {
+              if (!aieLocatorPanelActive()) return { status: 'pass' };
+              const handled = aieLocatorStart();
+              if (handled) return { status: 'handled', run: () => {} };
+              return { status: 'pass' };
+            } catch (e) { return { status: 'pass' }; }
+          },
+        }), 'ai-employees: locator shortcut');
+      } catch (e) {}
+    });
+  } catch (e) {}
 }

@@ -107,6 +107,25 @@ const AIE_CSS = `
 .aie-score{font-size:30px;font-weight:700;line-height:1}
 .aie-check{color:var(--dsw-alias-state-success-primary)}
 .aie-cross{color:var(--dsw-alias-state-error-primary)}
+.aie-loc-root{position:fixed;inset:0;z-index:3000;pointer-events:none;font-size:12.5px;line-height:1.55;color:var(--dsw-alias-label-primary)}
+.aie-loc-root *{box-sizing:border-box}
+.aie-loc-shield{position:absolute;inset:0;pointer-events:auto;cursor:crosshair;background:transparent}
+.aie-loc-box{position:absolute;border:2px solid #2563eb;border-radius:6px;background:color-mix(in srgb,#2563eb 8%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,#2563eb 22%,transparent);pointer-events:none}
+.aie-loc-tag{position:absolute;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;border-radius:6px;background:#2563eb;color:#fff;font-size:11.5px;font-weight:550;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.aie-loc-panel{position:absolute;right:22px;bottom:22px;width:min(470px,calc(100vw - 44px));display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:14px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l3);box-shadow:0 18px 50px rgba(0,0,0,.32);pointer-events:auto}
+.aie-loc-kicker{font-size:11px;font-weight:650;letter-spacing:.4px;color:var(--dsw-alias-brand-primary)}
+.aie-loc-title{font-size:13.5px;font-weight:600;line-height:1.5;word-break:break-word}
+.aie-loc-meta{font-size:11.5px;color:var(--dsw-alias-label-secondary);word-break:break-word}
+.aie-loc-note{min-height:58px}
+.aie-auth{max-width:420px;margin:48px auto;padding:0 16px}
+.aie-auth-card{display:flex;flex-direction:column;gap:14px;padding:24px 26px}
+.aie-auth-title{font-size:18px;font-weight:650;margin:0}
+.aie-auth-sub{color:var(--dsw-alias-label-secondary);font-size:12.5px;line-height:1.7}
+.aie-auth-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.aie-userbar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
+.aie-role-check{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}
+.aie-check-row{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.aie-perm-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
 `;
 
 let aieStylesReady = false;
@@ -163,9 +182,13 @@ function AieIcon({ name, size = 16, className }) {
   }, paths.map((d, i) => h('path', { key: i, d })));
 }
 
-function AieBtn({ children, kind = 'default', size, icon, iconRight, onClick, disabled, title, type = 'button', style, className }) {
+function AieBtn({ children, kind = 'default', size, icon, iconRight, onClick, disabled, title, type = 'button', style, className, anchor, label, desc }) {
   const cls = 'aie-btn aie-btn-' + kind + (size === 'sm' ? ' aie-btn-sm' : '') + (className ? ' ' + className : '');
-  return h('button', { type, title, disabled, onClick, className: cls, style },
+  const attrs = { type, title, disabled, onClick, className: cls, style };
+  if (anchor) attrs['data-aie-anchor'] = anchor;
+  if (label) attrs['data-aie-label'] = label;
+  if (desc) attrs['data-aie-desc'] = desc;
+  return h('button', attrs,
     icon ? h(AieIcon, { name: icon, size: size === 'sm' ? 13 : 15 }) : null,
     children != null && children !== '' ? h('span', null, children) : null,
     iconRight ? h(AieIcon, { name: iconRight, size: 14 }) : null);
@@ -211,14 +234,14 @@ function AieAvatar({ employee, size = 'md', style }) {
   return h('div', { className: cls, style }, employee.initials || (employee.name || '?').slice(0, 2));
 }
 
-function AieModal({ title, onClose, children, footer, width }) {
+function AieModal({ title, onClose, children, footer, width, anchor, label, desc }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && onClose) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return h('div', { className: 'aie-modal-mask', onMouseDown: (e) => { if (e.target === e.currentTarget && onClose) onClose(); } },
-    h('div', { className: 'aie-modal', style: width ? { width } : undefined, role: 'dialog', 'aria-modal': 'true' },
+    h('div', { className: 'aie-modal', style: width ? { width } : undefined, role: 'dialog', 'aria-modal': 'true', 'data-aie-anchor': anchor || 'modal', 'data-aie-label': label || (typeof title === 'string' ? title : '弹窗'), 'data-aie-desc': desc || '' },
       h('div', { className: 'aie-modal-head' },
         h('div', { className: 'aie-row' }, title),
         h('button', { className: 'aie-icon-btn', onClick: onClose, title: '关闭', type: 'button' }, h(AieIcon, { name: 'x', size: 16 }))),
@@ -295,6 +318,17 @@ function aieGet(obj, path, fallback) {
   } catch (e) { return fallback; }
 }
 
+// ---------- 登录态（token 存 localStorage，随每个 API 请求以 Bearer 发送） ----------
+const AIE_TOKEN_KEY = 'dsh-ai-employees:token';
+function aieGetToken() { try { return localStorage.getItem(AIE_TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function aieSetToken(t) { try { if (t) localStorage.setItem(AIE_TOKEN_KEY, t); else localStorage.removeItem(AIE_TOKEN_KEY); } catch (e) {} }
+
 // ---------- React Context ----------
 const AieCtx = React.createContext(null);
 function useAie() { return React.useContext(AieCtx); }
+
+// 权限小工具：组件里用 can('write') 判断按钮是否可用
+function aieCan(meta, perm) {
+  const u = meta && meta.user;
+  return !!(u && Array.isArray(u.permissions) && u.permissions.includes(perm));
+}

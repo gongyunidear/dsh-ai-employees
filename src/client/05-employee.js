@@ -3,7 +3,8 @@
 // ============================================================
 
 function AieEmployeePage({ empId }) {
-  const { state, meta, view, setTab, goLobby, call, notify } = useAie();
+  const { state, meta, view, setTab, goLobby, call, notify, user } = useAie();
+  const can = (perm) => aieCan(meta, perm);
   const [resetArmed, setResetArmed] = useState(false);
   useEffect(() => { if (!resetArmed) return undefined; const t = setTimeout(() => setResetArmed(false), 4000); return () => clearTimeout(t); }, [resetArmed]);
   const emp = state.employees.find((e) => e.id === empId);
@@ -31,6 +32,7 @@ function AieEmployeePage({ empId }) {
     case 'sop': tabBody = h(AieSopTab, tabProps); break;
     case 'systems': tabBody = h(AieSystemsTab, tabProps); break;
     case 'skills': tabBody = h(AieSkillsTab, tabProps); break;
+    case 'desktop': tabBody = h(AieDesktopTab, tabProps); break;
     case 'training': tabBody = h(AieTrainingTab, tabProps); break;
     case 'autonomy': tabBody = h(AieAutonomyTab, tabProps); break;
     case 'drafts': tabBody = h(AieDraftsTab, tabProps); break;
@@ -38,10 +40,12 @@ function AieEmployeePage({ empId }) {
     default: tabBody = h(AieSopTab, tabProps);
   }
 
-  return h('div', { className: 'aie-wrap' },
+  return h('div', { className: 'aie-wrap', 'data-aie-anchor': 'employee', 'data-aie-label': '员工工作台 · ' + emp.name, 'data-aie-desc': emp.role + '｜' + emp.summary },
     h('div', { className: 'aie-between', style: { marginBottom: 12 } },
-      h(AieBtn, { kind: 'ghost', icon: 'back', onClick: goLobby }, '数字员工大厅'),
-      h('span', { className: 'aie-dim aie-small' }, '工作台 · ' + emp.name)),
+      h(AieBtn, { kind: 'ghost', icon: 'back', anchor: 'employee/back', label: '数字员工大厅', onClick: goLobby }, '数字员工大厅'),
+      h('div', { className: 'aie-row', style: { gap: 8, alignItems: 'center' } },
+        h(AieBtn, { icon: 'target', anchor: 'employee/locator', label: '界面定位', desc: '进入拾取模式：鼠标移到界面任意位置点一下，补充说明后填入会话输入框（也可直接按 ⌘⇧D）', onClick: () => { if (typeof aieLocatorPick === 'function') aieLocatorPick(); } }, '界面定位 ⌘⇧D'),
+        h('span', { className: 'aie-dim aie-small' }, '工作台 · ' + emp.name))),
 
     h('div', { className: 'aie-hero' },
       h(AieAvatar, { employee: emp, size: 'lg' }),
@@ -53,14 +57,14 @@ function AieEmployeePage({ empId }) {
         h('div', { className: 'aie-muted aie-small', style: { marginTop: 2 } }, emp.role + ' · ' + emp.department),
         h('div', { className: 'aie-small aie-muted', style: { marginTop: 4 } }, emp.summary)),
       h('div', { className: 'aie-row', style: { gap: 8, flexWrap: 'wrap' } },
-        h(AieBtn, { kind: 'primary', icon: 'send', onClick: () => setOnboardingOpen(true) }, '上岗引导'),
-        h(AieBtn, { icon: 'bolt', onClick: () => setTab('autonomy') }, '自主工作'),
-        h(AieBtn, { icon: 'refresh', kind: resetArmed ? 'danger-solid' : 'ghost', title: '把这位员工的技能、培训和状态恢复成模板员工（系统账号配置保留）', onClick: async () => {
+        h(AieBtn, { kind: 'primary', icon: 'send', anchor: 'employee/onboarding', label: '上岗引导', desc: '把岗位说明书、SOP、系统账号与技能规则生成说明书并新建会话', disabled: !can('write'), onClick: () => setOnboardingOpen(true) }, '上岗引导'),
+        h(AieBtn, { icon: 'bolt', anchor: 'employee/autonomy-btn', label: '自主工作', onClick: () => setTab('autonomy') }, '自主工作'),
+        can('reset') ? h(AieBtn, { icon: 'refresh', kind: resetArmed ? 'danger-solid' : 'ghost', title: '把这位员工的技能、培训和状态恢复成模板员工（系统账号配置保留）', onClick: async () => {
           if (!resetArmed) { setResetArmed(true); return; }
           setResetArmed(false);
           const r = await call('resetEmployee', { employeeId: emp.id });
           if (r && r.ok) notify('已恢复为模板员工（系统账号配置保留）');
-        } }, resetArmed ? '再点一次确认恢复？' : '恢复模板员工'))),
+        } }, resetArmed ? '再点一次确认恢复？' : '恢复模板员工') : null)),
 
     h('div', { className: 'aie-wrap-row', style: { marginBottom: 6 } }, (emp.tags || []).map((t) => h('span', { key: t, className: 'aie-tag' }, t))),
 
@@ -68,6 +72,7 @@ function AieEmployeePage({ empId }) {
       AIE_TABS.map((t) => h('button', {
         key: t.id, type: 'button', role: 'tab', 'aria-selected': tab === t.id,
         className: 'aie-tab' + (tab === t.id ? ' aie-tab-active' : ''),
+        'data-aie-anchor': 'tab/' + t.id, 'data-aie-label': '页签 · ' + t.label,
         onClick: () => setTab(t.id),
       },
         h(AieIcon, { name: t.icon, size: 14 }),

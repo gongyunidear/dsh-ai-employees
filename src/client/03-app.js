@@ -6,6 +6,7 @@ const AIE_TABS = [
   { id: 'sop', label: '作业指导书', icon: 'book' },
   { id: 'systems', label: '系统账号', icon: 'plug' },
   { id: 'skills', label: '技能', icon: 'sparkles' },
+  { id: 'desktop', label: '桌面模拟', icon: 'plug' },
   { id: 'training', label: '培训演练', icon: 'target' },
   { id: 'autonomy', label: '自主工作', icon: 'bolt' },
   { id: 'drafts', label: '待确认草稿', icon: 'file' },
@@ -32,6 +33,8 @@ function AieApp() {
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const [authStatus, setAuthStatus] = useState(null);
+  const [user, setUser] = useState(null);
   const [view, setViewRaw] = useState(aieLoadView);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -64,18 +67,51 @@ function AieApp() {
     }
   }, []);
 
+  const loadAuthStatus = useCallback(async () => {
+    try {
+      const s = await aieApiGet('auth/status');
+      if (!mounted.current) return null;
+      setAuthStatus(s);
+      setUser((s && s.user) || null);
+      return s;
+    } catch (e) {
+      if (mounted.current) setAuthStatus({ ok: false, dbConfigured: false, dbError: e && e.message ? e.message : String(e) });
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
+    aieOnUnauthorized(() => { if (mounted.current) { setUser(null); setState(null); } });
     (async () => {
-      await refresh();
+      const s = await loadAuthStatus();
+      if (s && s.dbConfigured && s.user) await refresh();
       if (mounted.current) setLoading(false);
     })();
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (busyRef.current) return;
+      if (!aieGetToken()) return;
       refresh();
     }, 15000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, loadAuthStatus]);
+
+  const onAuthed = useCallback(async (u) => {
+    setUser(u);
+    setLoading(true);
+    await loadAuthStatus();
+    await refresh();
+    if (mounted.current) setLoading(false);
+  }, [refresh, loadAuthStatus]);
+
+  const logout = useCallback(async () => {
+    try { await aieApiPost('auth/logout', {}); } catch (e) {}
+    aieSetToken('');
+    setUser(null);
+    setState(null);
+    setAuthStatus((s) => s ? Object.assign({}, s, { user: null, needsSetup: false }) : s);
+    aieSaveView({ empId: null, tab: 'sop' });
+  }, []);
 
   const call = useCallback(async (action, body) => {
     busyRef.current = true;
@@ -116,12 +152,16 @@ function AieApp() {
 
   const ctxValue = useMemo(() => ({
     state, meta, loading, loadError, refresh, call, notify, view, openEmployee, goLobby, setTab,
-    bridge: aieBridge,
-  }), [state, meta, loading, loadError, refresh, call, notify, view, openEmployee, goLobby, setTab]);
+    bridge: aieBridge, user, logout,
+  }), [state, meta, loading, loadError, refresh, call, notify, view, openEmployee, goLobby, setTab, user, logout]);
 
   let body;
   if (loading) {
     body = h('div', { className: 'aie-wrap' }, h('div', { className: 'aie-empty' }, '正在加载 AI 数字员工…'));
+  } else if (authStatus && !authStatus.dbConfigured) {
+    body = h(AieDbSetup, { status: authStatus, onDone: async () => { setLoading(true); await loadAuthStatus(); if (mounted.current) setLoading(false); } });
+  } else if (!user) {
+    body = h(AieLogin, { status: authStatus || {}, onDone: onAuthed });
   } else if (!state) {
     body = h('div', { className: 'aie-wrap' },
       h('div', { className: 'aie-note aie-note-err', style: { marginBottom: 12 } },

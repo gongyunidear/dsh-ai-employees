@@ -7,7 +7,9 @@ function aieRunStatusLabel(status) {
 }
 
 function AieAutonomyTab({ emp }) {
-  const { call, notify, setTab, state } = useAie();
+  const { call, notify, setTab, state, meta } = useAie();
+  const canWrite = aieCan(meta, 'write');
+  const canRun = aieCan(meta, 'run');
   const [rulesText, setRulesText] = useState(null); // null = 显示 emp.autonomy.rules
   const [intervalText, setIntervalText] = useState(null);
   const [descText, setDescText] = useState(null);
@@ -63,7 +65,7 @@ function AieAutonomyTab({ emp }) {
     }
   };
 
-  return h('div', { className: 'aie-col', style: { gap: 14 } },
+  return h('div', { className: 'aie-col', 'data-aie-anchor': 'tab/autonomy', 'data-aie-label': '自主工作', 'data-aie-desc': '员工自主工作模式与待办（定时巡检、审批确认）', style: { gap: 14 } },
     h('div', { className: 'aie-card' },
       h('div', { className: 'aie-between', style: { alignItems: 'flex-start' } },
         h('div', { className: 'aie-grow' },
@@ -72,7 +74,7 @@ function AieAutonomyTab({ emp }) {
             h(AieBadge, { tone: a.enabled ? 'green' : null }, a.enabled ? '巡检中' : '未开启')),
           h('div', { className: 'aie-muted aie-small', style: { marginTop: 4 } }, '开启后，这位员工按周期去模板企业沙盘里找待处理业务，按已培训的技能规则生成单据草稿。所有草稿都要你确认；不会自动提交 ERP、发邮件或付款。')),
         h('div', { className: 'aie-row', style: { gap: 8 } },
-          h(AieBtn, { kind: a.enabled ? 'default' : 'primary', icon: 'bolt', onClick: () => toggle(!a.enabled), disabled: !a.enabled && trained.length === 0, title: !a.enabled && trained.length === 0 ? '先完成至少一个技能的培训演练' : '' }, a.enabled ? '关闭自主巡检' : '开启自主巡检'))),
+          canWrite ? h(AieBtn, { kind: a.enabled ? 'default' : 'primary', icon: 'bolt', onClick: () => toggle(!a.enabled), disabled: !a.enabled && trained.length === 0, title: !a.enabled && trained.length === 0 ? '先完成至少一个技能的培训演练' : '' }, a.enabled ? '关闭自主巡检' : '开启自主巡检') : h(AieBadge, null, '只读'))),
       !a.enabled && trained.length === 0 ? h('div', { className: 'aie-note aie-note-warn', style: { marginTop: 10 } },
         h(AieIcon, { name: 'alert', size: 15 }),
         h('div', { className: 'aie-grow' }, '还没有通过任何技能的培训演练，不能开启自主巡检。'),
@@ -83,13 +85,13 @@ function AieAutonomyTab({ emp }) {
     // 规则与周期
     h('div', { className: 'aie-card' },
       h('div', { className: 'aie-section-title' }, '巡检规则'),
-      h(AieField, { label: '什么情况下要做 / 怎么做' }, h(AieTextarea, { value: rulesValue, onChange: setRulesText, rows: 4, placeholder: '一行一条规则，例如：只处理 status=pending 的请购单' })),
+      h(AieField, { label: '什么情况下要做 / 怎么做' }, h(AieTextarea, { value: rulesValue, onChange: setRulesText, rows: 4, readOnly: !canWrite, placeholder: '一行一条规则，例如：只处理 status=pending 的请购单' })),
       h('div', { className: 'aie-grid', style: { gridTemplateColumns: '160px 1fr', marginTop: 10 } },
-        h(AieField, { label: '巡检周期（分钟）', hint: '5 ~ 1440 分钟' }, h(AieInput, { value: intervalValue, onChange: setIntervalText, type: 'number', min: 5, max: 1440 })),
-        h(AieField, { label: '场景说明' }, h(AieInput, { value: descValue, onChange: setDescText, placeholder: '一句话说明这位员工巡检什么' }))),
-      h('div', { className: 'aie-row', style: { marginTop: 10, gap: 8 } },
+        h(AieField, { label: '巡检周期（分钟）', hint: '5 ~ 1440 分钟' }, h(AieInput, { value: intervalValue, onChange: setIntervalText, type: 'number', min: 5, max: 1440, readOnly: !canWrite })),
+        h(AieField, { label: '场景说明' }, h(AieInput, { value: descValue, onChange: setDescText, readOnly: !canWrite, placeholder: '一句话说明这位员工巡检什么' }))),
+      canWrite ? h('div', { className: 'aie-row', style: { marginTop: 10, gap: 8 } },
         h(AieBtn, { icon: 'check', disabled: saving || !dirty, onClick: saveRules }, saving ? '保存中…' : '保存规则与周期'),
-        dirty ? h('span', { className: 'aie-dim aie-small' }, '有未保存的改动') : null)),
+        dirty ? h('span', { className: 'aie-dim aie-small' }, '有未保存的改动') : null) : null),
 
     // 现在能做什么
     h('div', { className: 'aie-card' },
@@ -97,7 +99,7 @@ function AieAutonomyTab({ emp }) {
         h('div', { className: 'aie-section-title', style: { margin: 0 } }, '沙盘待办与巡检'),
         h('div', { className: 'aie-row', style: { gap: 8 } },
           h(AieBtn, { icon: 'file', disabled: previewing, onClick: doPreview }, previewing ? '预览中…' : '预览待办'),
-          h(AieBtn, { kind: 'primary', icon: 'play', disabled: running || !a.enabled, title: !a.enabled ? '先开启自主巡检' : '', onClick: runNow }, running ? '巡检中…' : '立即巡检'))),
+          canRun ? h(AieBtn, { kind: 'primary', icon: 'play', disabled: running || !a.enabled, title: !a.enabled ? '先开启自主巡检' : '', onClick: runNow }, running ? '巡检中…' : '立即巡检') : null)),
 
       preview === null
         ? h('div', { className: 'aie-dim aie-small', style: { marginTop: 8 } }, '点「预览待办」看看沙盘里现在有哪些待处理业务、这位员工打算生成什么单据。预览不会改动任何数据。')
@@ -134,7 +136,8 @@ function aieDraftFieldLabel(emp, draft, fieldId) {
 }
 
 function AieDraftCard({ emp, draft }) {
-  const { call, notify } = useAie();
+  const { call, notify, meta } = useAie();
+  const canConfirm = aieCan(meta, 'confirm');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -191,7 +194,9 @@ function AieDraftCard({ emp, draft }) {
       h('div', { className: 'aie-col', style: { gap: 2 } }, draft.confirm.map((c, i) => h('div', { key: i, className: 'aie-muted aie-small' }, '☐ ' + c)))) : null,
 
     draft.status === 'pending_confirm'
-      ? (rejecting
+      ? (!canConfirm
+          ? h('div', { className: 'aie-dim aie-small' }, '当前账号没有确认/驳回草稿的权限')
+          : rejecting
           ? h('div', { className: 'aie-row', style: { gap: 8, flexWrap: 'wrap' } },
               h('div', { className: 'aie-grow' }, h(AieInput, { value: reason, onChange: setReason, placeholder: '驳回原因（可选）：哪里不对、应该怎么改' })),
               h(AieBtn, { kind: 'danger', icon: 'x', disabled: busy, onClick: reject }, '确认驳回'),
@@ -213,7 +218,7 @@ function AieDraftsTab({ emp }) {
   for (const d of all) counts[d.status] = (counts[d.status] || 0) + 1;
   const shown = filter === 'all' ? all : all.filter((d) => d.status === filter);
 
-  return h('div', { className: 'aie-col', style: { gap: 14 } },
+  return h('div', { className: 'aie-col', 'data-aie-anchor': 'tab/drafts', 'data-aie-label': '待确认草稿', 'data-aie-desc': '员工生成的待确认草稿：确认、驳回与筛选', style: { gap: 14 } },
     h('div', { className: 'aie-between' },
       h('div', { className: 'aie-row', style: { gap: 6, flexWrap: 'wrap' } },
         ['pending_confirm', 'confirmed', 'rejected', 'all'].map((k) => h('button', {
@@ -243,7 +248,7 @@ function aieHistoryLabel(type) {
 
 function AieHistoryTab({ emp }) {
   const list = emp.history || [];
-  return h('div', { className: 'aie-col', style: { gap: 12 } },
+  return h('div', { className: 'aie-col', 'data-aie-anchor': 'tab/history', 'data-aie-label': '操作记录', 'data-aie-desc': '员工最近操作记录列表', style: { gap: 12 } },
     h('div', { className: 'aie-muted aie-small' }, '这位员工的最近操作记录（最多保留 60 条）。'),
     list.length
       ? h('div', { className: 'aie-card', style: { padding: '6px 16px' } }, list.map((hItem, i) => h('div', { key: i, className: 'aie-row', style: { alignItems: 'flex-start', gap: 10, padding: '8px 0', borderBottom: i === list.length - 1 ? 'none' : '1px solid var(--dsw-alias-border-l1)' } },

@@ -10,15 +10,23 @@ function aieEmployeeReadiness(emp) {
 }
 
 function AieLobby() {
-  const { state, meta, openEmployee, call, notify } = useAie();
+  const { state, meta, openEmployee, call, notify, user, logout } = useAie();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [usersOpen, setUsersOpen] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const can = (perm) => aieCan(meta, perm);
+  const userLabel = (user && (user.displayName || user.username)) || (meta && meta.user && (meta.user.displayName || meta.user.username)) || '未登录';
+  const roleLabel = (user && user.roleLabel) || (meta && meta.user && meta.user.roleLabel) || '';
+  const canUsers = user && user.role === 'admin';
+  const canAudit = can('audit');
   const company = state.company || {};
   const pending = (meta && meta.pending) || {};
   const triggers = (meta && meta.triggers) || [];
   const totalPendingDrafts = Object.values(pending).reduce((a, b) => a + (Number(b) || 0), 0);
   const empById = (id) => state.employees.find((e) => e.id === id);
 
-  return h('div', { className: 'aie-wrap' },
+  return h('div', { className: 'aie-wrap', 'data-aie-anchor': 'lobby', 'data-aie-label': '数字员工大厅', 'data-aie-desc': '模板企业、员工卡片、上岗流程与沙盘待办概览' },
     // 顶栏
     h('div', { className: 'aie-topbar' },
       h('div', null,
@@ -26,8 +34,22 @@ function AieLobby() {
         h('div', { className: 'aie-subtitle' }, '面向制造企业的岗位型数字员工：配置系统账号、按作业指导书培训演练，通过后上岗，像员工一样自主巡检并产出待确认单据。')),
       h('div', { className: 'aie-row', style: { gap: 8, flexWrap: 'wrap' } },
         h(AieBadge, { tone: 'brand' }, '模板企业 · 沙盘演练'),
-        h(AieBtn, { icon: 'settings', onClick: () => setSettingsOpen(true) }, '企业与设置'),
-        h(AieBtn, { icon: 'back', onClick: aieBackToConversation }, '返回会话'))),
+        h(AieBtn, { icon: 'target', anchor: 'lobby/locator', label: '界面定位', desc: '进入拾取模式：鼠标移到界面任意位置点一下，补充说明后填入会话输入框（也可直接按 ⌘⇧D）', onClick: () => { if (typeof aieLocatorPick === 'function') aieLocatorPick(); } }, '界面定位 ⌘⇧D'),
+        can('settings') ? h(AieBtn, { icon: 'settings', anchor: 'lobby/settings', label: '企业与设置', desc: '修改模板企业信息、开关定时巡检、重置沙盘数据', onClick: () => setSettingsOpen(true) }, '企业与设置') : null,
+        canUsers ? h(AieBtn, { icon: 'users', anchor: 'lobby/users', label: '用户与权限', desc: '创建账号、分配角色与可访问的数字员工', onClick: () => setUsersOpen(true) }, '用户与权限') : null,
+        canAudit ? h(AieBtn, { icon: 'shield', anchor: 'lobby/audit', label: '审计日志', desc: '查看登录与业务操作审计记录', onClick: () => setAuditOpen(true) }, '审计日志') : null,
+        h(AieBtn, { icon: 'back', anchor: 'lobby/back', label: '返回会话', onClick: aieBackToConversation }, '返回会话'))),
+    // 当前登录用户条
+    h('div', { className: 'aie-userbar' },
+      h('div', { className: 'aie-row', style: { gap: 8, flexWrap: 'wrap' } },
+        h('span', { className: 'aie-avatar aie-tone-green', style: { width: 28, height: 28, fontSize: 12, borderRadius: 8 } }, (userLabel || '?').slice(0, 1)),
+        h('span', { className: 'aie-strong' }, userLabel),
+        roleLabel ? h(AieBadge, { tone: user && user.role === 'admin' ? 'brand' : 'blue' }, roleLabel) : null,
+        meta && meta.restricted ? h(AieBadge, { tone: 'amber' }, '数据范围受限') : null,
+        meta && meta.storage ? h('span', { className: 'aie-dim aie-small' }, '数据存储：' + meta.storage) : null),
+      h('div', { className: 'aie-row', style: { gap: 6 } },
+        h(AieBtn, { size: 'sm', kind: 'ghost', icon: 'lock', anchor: 'lobby/password', label: '修改密码', onClick: () => setPwdOpen(true) }, '修改密码'),
+        h(AieBtn, { size: 'sm', kind: 'ghost', icon: 'back', anchor: 'lobby/logout', label: '退出登录', onClick: logout }, '退出登录'))),
 
     // 模板企业条
     h('div', { className: 'aie-card', style: { display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 } },
@@ -64,6 +86,8 @@ function AieLobby() {
         const cnt = pending[emp.id] || 0;
         return h('div', {
           key: emp.id, className: 'aie-card aie-card-hover aie-emp-card', role: 'button', tabIndex: 0,
+          'data-aie-anchor': 'employee-card/' + emp.id, 'data-aie-label': '员工卡片 · ' + emp.name,
+          'data-aie-desc': emp.role + '｜' + emp.summary,
           onClick: () => openEmployee(emp.id, 'sop'),
           onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEmployee(emp.id, 'sop'); } },
         },
@@ -113,12 +137,16 @@ function AieLobby() {
       h(AieIcon, { name: 'shield', size: 15 }),
       h('div', null, '当前为模板企业沙盘：员工按规则生成草稿、等你确认；付款、对外发询价、ERP 提交等真实写入动作需要你接入真实系统并另行授权。')),
 
-    settingsOpen ? h(AieSettingsModal, { onClose: () => setSettingsOpen(false) }) : null);
+    settingsOpen ? h(AieSettingsModal, { onClose: () => setSettingsOpen(false) }) : null,
+    pwdOpen ? h(AiePasswordModal, { onClose: () => setPwdOpen(false) }) : null,
+    usersOpen ? h(AieUsersModal, { onClose: () => setUsersOpen(false) }) : null,
+    auditOpen ? h(AieAuditModal, { onClose: () => setAuditOpen(false) }) : null);
 }
 
 // ---------- 企业与设置弹窗 ----------
 function AieSettingsModal({ onClose }) {
   const { state, meta, call, notify } = useAie();
+  const can = (perm) => aieCan(meta, perm);
   const [form, setForm] = useState(() => Object.assign({}, state.company || {}));
   const [saving, setSaving] = useState(false);
   const [autoRun, setAutoRun] = useState(!!(state.settings && state.settings.autoRun));
@@ -137,7 +165,7 @@ function AieSettingsModal({ onClose }) {
 
   return h(AieModal, {
     title: '企业与设置', onClose, width: 720,
-    footer: [h(AieBtn, { key: 'c', onClick: onClose }, '关闭'), h(AieBtn, { key: 's', kind: 'primary', icon: 'check', disabled: saving, onClick: save }, saving ? '保存中…' : '保存企业信息')],
+    footer: [h(AieBtn, { key: 'c', onClick: onClose }, '关闭'), can('settings') ? h(AieBtn, { key: 's', kind: 'primary', icon: 'check', disabled: saving, onClick: save }, saving ? '保存中…' : '保存企业信息') : null],
   },
     h('div', { className: 'aie-section-title' }, '模板企业信息（可改成你自己的企业）'),
     h('div', { className: 'aie-grid', style: { gridTemplateColumns: '1fr 1fr' } },
@@ -152,14 +180,14 @@ function AieSettingsModal({ onClose }) {
     h('div', { className: 'aie-card-flat aie-between' },
       h('div', { className: 'aie-grow' }, h('div', { className: 'aie-strong' }, '自动巡检（每 30 秒检查到期员工）'),
         h('div', { className: 'aie-dim aie-small' }, '开启后，已启用自主工作的员工按各自周期巡检沙盘并生成草稿；不会自动确认。')),
-      h(AieBtn, { kind: autoRun ? 'primary' : 'default', icon: 'bolt', onClick: () => toggleAuto(!autoRun) }, autoRun ? '已开启 · 点击关闭' : '已关闭 · 点击开启')),
+      can('settings') ? h(AieBtn, { kind: autoRun ? 'primary' : 'default', icon: 'bolt', onClick: () => toggleAuto(!autoRun) }, autoRun ? '已开启 · 点击关闭' : '已关闭 · 点击开启') : h(AieBadge, { tone: autoRun ? 'green' : null }, autoRun ? '已开启' : '已关闭')),
 
     h('div', { className: 'aie-section-title', style: { marginTop: 4 } }, '数据与重置'),
     h('div', { className: 'aie-card-flat aie-col' },
-      h('div', { className: 'aie-row aie-small', style: { gap: 6, flexWrap: 'wrap' } }, h('span', { className: 'aie-muted' }, '数据目录：'), h('code', { className: 'aie-mono' }, (meta && meta.dataDir) || '—')),
-      h('div', { className: 'aie-row aie-small', style: { gap: 6 } }, h('span', { className: 'aie-muted' }, '插件版本：'), h('span', null, 'dsh-ai-employees 0.1.0')),
+      h('div', { className: 'aie-row aie-small', style: { gap: 6, flexWrap: 'wrap' } }, h('span', { className: 'aie-muted' }, '数据存储：'), h('code', { className: 'aie-mono' }, (meta && meta.storage) || '—')),
+      h('div', { className: 'aie-row aie-small', style: { gap: 6 } }, h('span', { className: 'aie-muted' }, '插件版本：'), h('span', null, 'dsh-ai-employees 0.2.0')),
       h('div', { className: 'aie-wrap-row', style: { marginTop: 2 } },
-        h(AieConfirmBtn, { label: '重置沙盘业务数据', confirmLabel: '确认重置沙盘？', icon: 'refresh', onConfirm: async () => { const r = await call('resetSandbox'); if (r && r.ok) notify('沙盘业务数据已重置（草稿已清空）'); } }),
-        h(AieConfirmBtn, { label: '恢复全部模板（保留账号）', confirmLabel: '确认恢复全部模板？', kind: 'danger', icon: 'refresh', onConfirm: async () => { const r = await call('reset'); if (r && r.ok) notify('已恢复全部模板员工与沙盘'); } }),
-        h('span', { className: 'aie-dim aie-small' }, '重置只影响本机 ~/.dsh/ai-employees/state.json，账号凭据保留。'))));
+        can('settings') ? h(AieConfirmBtn, { label: '重置沙盘业务数据', confirmLabel: '确认重置沙盘？', icon: 'refresh', onConfirm: async () => { const r = await call('resetSandbox'); if (r && r.ok) notify('沙盘业务数据已重置（草稿已清空）'); } }) : null,
+        can('reset') ? h(AieConfirmBtn, { label: '恢复全部模板（保留账号）', confirmLabel: '确认恢复全部模板？', kind: 'danger', icon: 'refresh', onConfirm: async () => { const r = await call('reset'); if (r && r.ok) notify('已恢复全部模板员工与沙盘'); } }) : null,
+        h('span', { className: 'aie-dim aie-small' }, '重置只影响数据库中的业务数据，账号与系统凭据保留。'))));
 }
