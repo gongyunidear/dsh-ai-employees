@@ -3,6 +3,10 @@
   "version": "0.2.0",
   "description": "AI 数字员工：面向制造业的 DSH 插件。员工大厅、作业指导书、系统账号、技能录制（单据栏目填写规则）、模板企业培训与自主巡检。",
   "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "author": "gongyunidear <gongyunidear@outlook.com>",
   "repository": {
     "type": "git",
