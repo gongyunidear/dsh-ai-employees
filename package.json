@@ -3,6 +3,15 @@
   "version": "0.2.0",
   "description": "AI 数字员工：面向制造业的 DSH 插件。员工大厅、作业指导书、系统账号、技能录制（单据栏目填写规则）、模板企业培训与自主巡检。",
   "license": "MIT",
+  "author": "gongyunidear <gongyunidear@outlook.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gongyunidear/dsh-ai-employees.git"
+  },
+  "homepage": "https://github.com/gongyunidear/dsh-ai-employees#readme",
+  "bugs": {
+    "url": "https://github.com/gongyunidear/dsh-ai-employees/issues"
+  },
   "type": "module",
   "keywords": [
     "dsh",
@@ -25,6 +34,7 @@
     "icon.svg",
     "locale/*.json",
     "lib/*.js",
+    "assets",
     "docs",
     "README.md",
     "LICENSE",

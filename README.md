@@ -14,7 +14,35 @@
 
 前提：已安装 DSH 桌面版（`dsh` 引擎要求 `>=0.3.0-rc.5`，只设下界、不设上界），并已登录。
 
-### 方式 A：在 DSH 里安装本地目录（推荐）
+### 方式 A：从插件市场安装（推荐）
+
+本插件已提交到 DSH 插件市场（目录来源：[awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)，收录后自动出现在 DSH 的「插件 → 发现」里）。
+
+1. 打开 DSH → **插件 → 发现**（插件市场 dshmarket）。
+2. 在搜索框输入 **`dsh-ai-employees`**（最精准），或输入 **`gongyunidear`** 按作者找，也可以输入 **`gongyunidear/dsh-ai-employees`**。
+3. 找到卡片后点「安装」。
+4. 安装后在插件列表里确认 **dsh-ai-employees** 已启用（`include:dsh-ai-employees`）。
+5. **新开一个会话**（或刷新页面），左侧栏「新增会话」下方就会出现 **AI数字员工** 入口。
+
+> 也可以让 DSH 的 AI 助手帮忙找：在聊天里输入 `/find-plugin 制造业 AI 数字员工 ERP 插件`。
+
+### 方式 B：命令行安装
+
+还没等市场收录、或想直接装最新版时，用 GitHub Release 里的预构建包（推荐，不需要 npm 账号）：
+
+```bash
+dsh plugin --profile web add -w "https://github.com/gongyunidear/dsh-ai-employees/releases/download/v0.2.0/dsh-ai-employees-0.2.0.tgz"
+```
+
+或直接从 GitHub 源码装（需要本机可访问 GitHub）：
+
+```bash
+dsh plugin --profile web add github:gongyunidear/dsh-ai-employees
+```
+
+`--profile` 换成你实际使用的 profile 名称（桌面端一般是 `desktop`；不确定时看 DSH 安装插件的提示）。不同版本的 DSH 命令行参数可能不同，以你本机 `dsh --help` 为准。
+
+### 方式 C：在 DSH 里安装本地目录（开发者自用）
 
 1. 下载或克隆本仓库到本地：
 
@@ -30,14 +58,6 @@
 > 升级/改完源码后：执行 `node scripts/build-client.mjs` 重建 `client.js`，然后在插件里把 dsh-ai-employees 关掉再打开（或刷新页面）即可生效。
 
 > **关于 DSH 升级后入口消失**：DSH 加载插件前会校验 `package.json` 的 `engines.dsh`。若写成 `^0.3.0-rc.5` 这类带次版本上界的范围，DSH 升到 `0.4.x` 后整个插件会被判为不兼容而停用（入口从侧栏消失）。本插件因此只写**下界** `>=0.3.0-rc.5`，不设上界；`npm test` 中的 `tests/compat.test.mjs` 会守住这条规则。若将来 DSH 出现不兼容的 API 变更，再在 `engines.dsh` 中加下界或按升级指南适配。
-
-### 方式 B：命令行（如果本机 `dsh` 支持插件安装）
-
-```bash
-dsh plugin install /绝对路径/dsh-ai-employees
-```
-
-不同版本的 DSH 命令行参数可能不同，以你本机 `dsh --help` 为准。
 
 ### 卸载
 
